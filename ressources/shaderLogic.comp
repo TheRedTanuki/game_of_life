@@ -1,0 +1,53 @@
+#version 430
+
+uniform uint width;
+uniform uint height;
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(std430, binding = 1) readonly restrict buffer gridSource {
+    uint gridSourceBuffer[];
+};
+
+layout(std430, binding = 2) writeonly restrict buffer gridDestination {
+    uint gridDestinationBuffer[];
+};
+
+int intMod(int x, int n) {
+    return int(mod(float(x), float(n)));
+}
+
+uint fetchPixel(int x, int y) {
+    //x = intMod(x, int(width));
+    //y = intMod(y, int(height));
+    if(x < 0 || y < 0 || x >= int(width) || y >= int(height)) return 0;
+    return gridSourceBuffer[x + width*y];
+}
+
+void setPixel(uint x, uint y, uint val) {
+    gridDestinationBuffer[x + width*y] = val;
+}
+
+void main() {
+    uint count = 0;
+    int x = int(gl_GlobalInvocationID.x);
+    int y = int(gl_GlobalInvocationID.y);
+    if (x >= width || y >= height) return;
+
+    count += fetchPixel(x-1, y-1);
+    count += fetchPixel(x, y-1);
+    count += fetchPixel(x+1, y-1);
+
+    count += fetchPixel(x-1, y);
+
+    count += fetchPixel(x+1, y);
+
+    count += fetchPixel(x-1, y+1);
+    count += fetchPixel(x, y+1);
+    count += fetchPixel(x+1, y+1);
+
+    if (count == 3) setPixel(x, y, 1); // birth
+    else if (count == 2) setPixel(x, y, fetchPixel(x, y)); // keep on living (case 3 already in birth) or stay dead
+    else setPixel(x, y, 0); // die or remain so
+
+}
