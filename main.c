@@ -10,8 +10,17 @@ int main() {
 
     ToggleFullscreen();
     float ratio = (float)GetScreenWidth()/GetScreenHeight();
-    int GRID_WIDTH = 50000;
+    int GRID_WIDTH = 100;
     int GRID_HEIGHT = (int)GRID_WIDTH/ratio;
+    Vector2 mousePosBefore = (Vector2){0., 0.};
+    Vector2 mousePosAfter = (Vector2){0., 0.};
+    bool wasClicking = false;
+    bool isClicking = false;
+    bool isPaused = false;
+
+    int isClickingUniform = 0;
+    int wasClickingUniform = 0;
+    int isPausedUniform = 0;
 
     Shader renderer = LoadShader(0, "ressources/shaderRenderer.glsl");
     RenderTexture2D target = LoadRenderTexture(GetScreenWidth(), GetScreenHeight());
@@ -27,29 +36,56 @@ int main() {
     SetShaderValue(renderer, heightLoc1, &GRID_HEIGHT, SHADER_UNIFORM_UINT);
 
     rlEnableShader(logicProgram);
-    int widthLoc2 = rlGetLocationUniform(logicProgram, "width");
-    int heightLoc2 = rlGetLocationUniform(logicProgram, "height");
-    rlSetUniform(widthLoc2, &GRID_WIDTH, RL_SHADER_UNIFORM_UINT, 1);
-    rlSetUniform(heightLoc2, &GRID_HEIGHT, RL_SHADER_UNIFORM_UINT, 1);
+        int widthLoc2 = rlGetLocationUniform(logicProgram, "width");
+        int heightLoc2 = rlGetLocationUniform(logicProgram, "height");
+        int mousePosBeforeLoc = rlGetLocationUniform(logicProgram, "mousePosBefore");
+        int mousePosAfterLoc = rlGetLocationUniform(logicProgram, "mousePosAfter");
+        int wasClickingLoc = rlGetLocationUniform(logicProgram, "wasClickingUniform");
+        int isClickingLoc = rlGetLocationUniform(logicProgram, "isClickingUniform");
+        int isPausedLoc = rlGetLocationUniform(logicProgram, "isPausedUniform");
+        rlSetUniform(widthLoc2, &GRID_WIDTH, RL_SHADER_UNIFORM_UINT, 1);
+        rlSetUniform(heightLoc2, &GRID_HEIGHT, RL_SHADER_UNIFORM_UINT, 1);
+        rlSetUniform(mousePosBeforeLoc, &mousePosBefore, RL_SHADER_UNIFORM_VEC2, 1);
+        rlSetUniform(mousePosAfterLoc, &mousePosAfter, RL_SHADER_UNIFORM_VEC2, 1);
+        rlSetUniform(wasClickingLoc, &wasClickingUniform, RL_SHADER_UNIFORM_INT, 1);
+        rlSetUniform(isClickingLoc, &isClickingUniform, RL_SHADER_UNIFORM_INT, 1);
+        rlSetUniform(isPausedLoc, &isPausedUniform, RL_SHADER_UNIFORM_INT, 1);
     rlDisableShader();
 
     uint* baseBuffer = malloc(GRID_WIDTH*GRID_HEIGHT*sizeof(uint));
     for(int i = 0; i<GRID_WIDTH*GRID_HEIGHT; i++) {
         baseBuffer[i] = rand()%2;
+        //baseBuffer[i] = 0;
     }
 
     int ssboA = rlLoadShaderBuffer(GRID_WIDTH*GRID_HEIGHT*sizeof(uint), baseBuffer, RL_DYNAMIC_COPY);
     int ssboB = rlLoadShaderBuffer(GRID_WIDTH*GRID_HEIGHT*sizeof(uint), NULL, RL_DYNAMIC_COPY);
 
-    SetTargetFPS(0);
+    SetTargetFPS(60);
 
     while(!WindowShouldClose()) {
 
-        rlEnableShader(logicProgram);
-        rlBindShaderBuffer(ssboA, 1);
-        rlBindShaderBuffer(ssboB, 2);
-        rlComputeShaderDispatch((GRID_WIDTH-1) / 16 +1, (GRID_HEIGHT-1) / 16 + 1, 1);
+        mousePosBefore = mousePosAfter;
+        wasClicking = isClicking;
+        mousePosAfter = Vector2Divide(GetMousePosition(), (Vector2){GetScreenWidth(), GetScreenHeight()});
+        isClicking = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+        isPaused = IsKeyPressed(KEY_SPACE) ^ isPaused;
 
+        wasClickingUniform = wasClicking ? 1 : 0;
+        isClickingUniform = isClicking ? 1 : 0;
+        isPausedUniform = isPaused ? 1 : 0;
+
+        rlEnableShader(logicProgram);
+            rlBindShaderBuffer(ssboA, 1);
+            rlBindShaderBuffer(ssboB, 2);
+
+            rlSetUniform(mousePosBeforeLoc, &mousePosBefore, RL_SHADER_UNIFORM_VEC2, 1);
+            rlSetUniform(mousePosAfterLoc, &mousePosAfter, RL_SHADER_UNIFORM_VEC2, 1);
+            rlSetUniform(wasClickingLoc, &wasClickingUniform, RL_SHADER_UNIFORM_INT, 1);
+            rlSetUniform(isClickingLoc, &isClickingUniform, RL_SHADER_UNIFORM_INT, 1);
+            rlSetUniform(isPausedLoc, &isPausedUniform, RL_SHADER_UNIFORM_INT, 1);
+
+            rlComputeShaderDispatch((GRID_WIDTH-1) / 16 + 1, (GRID_HEIGHT-1) / 16 + 1, 1);
         rlDisableShader();
 
         // swap buffers
